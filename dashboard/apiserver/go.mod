@@ -10,7 +10,7 @@ require (
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
-	open-cluster-management.io/api v1.3.0
+	open-cluster-management.io/api v1.4.0
 )
 
 require (
