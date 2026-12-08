@@ -46,7 +46,7 @@ jobs:
           cd ${{ inputs.repo }} && make check-diff
 
       - name: Commit reviewable diff
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7
+        uses: stefanzweifel/git-auto-commit-action@4dc6a2eaa28d93d9006234eba20f1ae71db6dced # v7
         if: failure() && steps.ensure-reviewable.outcome == 'failure'
         with:
           commit_message: "ci: make reviewable"
