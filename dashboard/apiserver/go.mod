@@ -6,10 +6,10 @@ require (
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/stretchr/testify v1.12.1
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/client-go v0.37.3
-	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/client-go v0.37.4
+	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 	open-cluster-management.io/api v1.3.0
 )
 
