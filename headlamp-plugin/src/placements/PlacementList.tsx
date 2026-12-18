@@ -1,35 +1,10 @@
 import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { Placement } from '../resources';
 
 export default function PlacementList() {
-  const ctx = useOCMContext();
   const [placements, error] = Placement.useList();
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="Placements">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="Placements">
-        <p>This is a managed cluster. Switch to the hub cluster to see placements.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="Placements">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (

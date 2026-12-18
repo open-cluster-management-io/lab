@@ -1,4 +1,6 @@
-import { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
+
+const { KubeObject } = K8s.cluster;
 
 // --- Hub Operator ---
 
@@ -30,6 +32,12 @@ export class ClusterManager extends KubeObject {
 
 export class ManagedCluster extends KubeObject {
   static kind = 'ManagedCluster';
+  static get detailsRoute() {
+    return 'ocm-cluster-detail';
+  }
+  static get listRoute() {
+    return 'ocm-clusters';
+  }
   static apiName = 'managedclusters';
   static apiVersion = 'cluster.open-cluster-management.io/v1';
   static isNamespaced = false;

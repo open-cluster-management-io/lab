@@ -5,39 +5,14 @@ import {
   SimpleTable,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { AppliedManifestWork, ClusterClaim, Klusterlet } from '../resources';
 
 export default function ManagedOverview() {
-  const ctx = useOCMContext();
   const [klusterlets] = Klusterlet.useList();
   const [claims] = ClusterClaim.useList();
   const [appliedWorks] = AppliedManifestWork.useList();
   const [pods] = K8s.ResourceClasses.Pod.useList({ namespace: 'open-cluster-management-agent' });
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="This Cluster">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="This Cluster">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'hub') {
-    return (
-      <SectionBox title="This Cluster">
-        <p>This is an OCM hub cluster. Use the Clusters view to manage your fleet.</p>
-      </SectionBox>
-    );
-  }
 
   const klusterlet = klusterlets?.[0];
   const available = klusterlet

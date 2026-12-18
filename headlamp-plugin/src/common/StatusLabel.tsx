@@ -1,48 +1,65 @@
-import { Box, Typography } from '@mui/material';
-import { type ReactNode } from 'react';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { StatusLabel as HeadlampStatusLabel } from '@kinvolk/headlamp-plugin/lib/components/common';
+import type { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
+import type { ReactNode } from 'react';
+import { getConditionStatus } from '../helpers';
+import { conditionToStatus } from './conditionStatus';
 
-type StatusType = 'success' | 'error' | 'warning' | 'unknown';
+export { conditionToStatus } from './conditionStatus';
 
-const statusColors: Record<StatusType, { bg: string; fg: string }> = {
-  success: { bg: '#e6f4ea', fg: '#1b7a3d' },
-  error: { bg: '#fce8e6', fg: '#c5221f' },
-  warning: { bg: '#fef7e0', fg: '#b06000' },
-  unknown: { bg: '#e8eaed', fg: '#5f6368' },
-};
-
-interface StatusLabelProps {
-  status: StatusType;
+export default function StatusLabel({
+  status,
+  children,
+}: {
+  status: ReturnType<typeof conditionToStatus>;
   children: ReactNode;
-}
-
-export default function StatusLabel({ status, children }: StatusLabelProps) {
-  const colors = statusColors[status];
+}) {
   return (
-    <Box
-      component="span"
-      sx={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '4px',
-        padding: '2px 8px',
-        borderRadius: '4px',
-        backgroundColor: colors.bg,
-      }}
-    >
-      <Typography component="span" sx={{ fontSize: '0.8rem', fontWeight: 500, color: colors.fg }}>
-        {children}
-      </Typography>
-    </Box>
+    <HeadlampStatusLabel status={status === 'unknown' ? '' : status}>
+      {children}
+    </HeadlampStatusLabel>
   );
 }
 
-export function conditionToStatus(conditionStatus: string | undefined): StatusType {
-  switch (conditionStatus) {
-    case 'True':
-      return 'success';
-    case 'False':
-      return 'error';
-    default:
-      return 'unknown';
-  }
+function conditionText(
+  status: string | null | undefined,
+  whenTrue: string,
+  whenFalse: string,
+  unknown: string
+) {
+  return status === 'True' ? whenTrue : status === 'False' ? whenFalse : unknown;
+}
+
+export function ConditionStatusLabel({
+  status,
+  whenTrue,
+  whenFalse,
+}: {
+  status?: string | null;
+  whenTrue?: string;
+  whenFalse?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <StatusLabel status={conditionToStatus(status)}>
+      {conditionText(status, whenTrue ?? t('Yes'), whenFalse ?? t('No'), t('Unknown'))}
+    </StatusLabel>
+  );
+}
+
+/** Filter and sort by the same localized text shown in the badge. */
+export function useConditionColumn() {
+  const { t } = useTranslation();
+  return (label: string, type: string, whenTrue = t('Yes'), whenFalse = t('No')) => {
+    const status = (item: KubeObject) =>
+      getConditionStatus(item.jsonData.status?.conditions, type)?.status;
+    return {
+      label,
+      getValue: (item: KubeObject) =>
+        conditionText(status(item), whenTrue, whenFalse, t('Unknown')),
+      render: (item: KubeObject) => (
+        <ConditionStatusLabel status={status(item)} whenTrue={whenTrue} whenFalse={whenFalse} />
+      ),
+    };
+  };
 }

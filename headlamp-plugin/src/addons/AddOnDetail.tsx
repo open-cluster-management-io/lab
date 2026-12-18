@@ -7,38 +7,13 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { ClusterManagementAddOn, ManagedClusterAddOn } from '../resources';
 
 export default function AddOnDetail() {
   const { name } = useParams<{ name: string }>();
-  const ctx = useOCMContext();
   const [addon, error] = ClusterManagementAddOn.useGet(name!);
   const [clusterAddons] = ManagedClusterAddOn.useList();
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="Add-on">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="Add-on">
-        <p>This is a managed cluster. Switch to the hub cluster to see add-ons.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="Add-on">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (

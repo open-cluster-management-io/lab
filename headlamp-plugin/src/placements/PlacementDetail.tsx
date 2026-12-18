@@ -7,38 +7,13 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { Placement, PlacementDecision } from '../resources';
 
 export default function PlacementDetail() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
-  const ctx = useOCMContext();
   const [placement, error] = Placement.useGet(name!, namespace!);
   const [decisions] = PlacementDecision.useList({ namespace: namespace! });
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="Placement">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="Placement">
-        <p>This is a managed cluster. Switch to the hub cluster to see placements.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="Placement">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (

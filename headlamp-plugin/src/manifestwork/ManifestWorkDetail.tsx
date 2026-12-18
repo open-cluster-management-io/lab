@@ -7,37 +7,12 @@ import {
 } from '@kinvolk/headlamp-plugin/lib/components/common';
 import { useParams } from 'react-router-dom';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { ManifestWork } from '../resources';
 
 export default function ManifestWorkDetail() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
-  const ctx = useOCMContext();
   const [work, error] = ManifestWork.useGet(name!, namespace!);
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="ManifestWork">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="ManifestWork">
-        <p>This is a managed cluster. Switch to the hub cluster to see manifest works.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="ManifestWork">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (

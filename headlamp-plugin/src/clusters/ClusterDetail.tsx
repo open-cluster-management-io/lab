@@ -1,55 +1,31 @@
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   ConditionsTable,
-  MainInfoSection,
+  DetailsGrid,
+  Loader,
   SectionBox,
   SimpleTable,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { useParams } from 'react-router-dom';
-import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { ResourceErrorNotice } from '../common/ResourceState';
+import { ConditionStatusLabel } from '../common/StatusLabel';
+import { DetailCoordinates, useDetailCoordinates } from '../common/useDetailCoordinates';
+import { getConditionStatus } from '../helpers';
 import { ManagedCluster } from '../resources';
+import GoToCluster from './GoToCluster';
 
-export default function ClusterDetail() {
-  const { name } = useParams<{ name: string }>();
-  const ctx = useOCMContext();
-  const [cluster, error] = ManagedCluster.useGet(name!);
+export default function ClusterDetail(selected: DetailCoordinates = {}) {
+  const { t } = useTranslation();
+  const { namespace, name, cluster: connection } = useDetailCoordinates(selected);
+  const [cluster, error] = ManagedCluster.useGet(name!, namespace, { cluster: connection });
 
-  if (ctx.type === 'loading') {
+  if (!cluster || error?.status === 401 || error?.status === 403 || error?.status === 404) {
     return (
-      <SectionBox title="Managed Cluster">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="Managed Cluster">
-        <p>This is a managed cluster. Switch to the hub cluster to see fleet views.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="Managed Cluster">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
-
-  if (error) {
-    return (
-      <SectionBox title="Managed Cluster">
-        <p>Error loading cluster: {error.toString()}</p>
-      </SectionBox>
-    );
-  }
-
-  if (!cluster) {
-    return (
-      <SectionBox title="Managed Cluster">
-        <p>Loading...</p>
+      <SectionBox title={t('Managed Cluster')}>
+        {error ? (
+          <ResourceErrorNotice error={error} resource={t('Managed cluster')} />
+        ) : (
+          <Loader title={t('Loading Managed cluster…')} />
+        )}
       </SectionBox>
     );
   }
@@ -62,99 +38,126 @@ export default function ClusterDetail() {
 
   return (
     <>
-      <MainInfoSection
-        resource={cluster}
-        title="Managed Cluster"
+      {error && <ResourceErrorNotice error={error} resource={t('Managed cluster')} hasData />}
+      <DetailsGrid
+        noDefaultActions
+        resourceType={ManagedCluster}
+        name={cluster.metadata.name}
+        cluster={cluster.cluster}
+        namespace={cluster.metadata.namespace}
+        withEvents
+        actions={[
+          <GoToCluster
+            key="go-to-cluster"
+            hub={cluster.cluster}
+            spokeName={cluster.metadata.name}
+          />,
+        ]}
         extraInfo={[
           {
-            name: 'Status',
+            name: t('Status'),
             value: (
-              <StatusLabel status={conditionToStatus(available?.status)}>
-                {available?.status === 'True'
-                  ? 'Available'
-                  : available?.status === 'False'
-                  ? 'Unavailable'
-                  : 'Unknown'}
-              </StatusLabel>
+              <ConditionStatusLabel
+                status={available?.status}
+                whenTrue={t('Available')}
+                whenFalse={t('Unavailable')}
+              />
             ),
           },
           {
-            name: 'Joined',
+            name: t('Joined'),
             value: (
-              <StatusLabel status={conditionToStatus(joined?.status)}>
-                {joined?.status === 'True'
-                  ? 'Joined'
-                  : joined?.status === 'False'
-                  ? 'Not Joined'
-                  : 'Unknown'}
-              </StatusLabel>
+              <ConditionStatusLabel
+                status={joined?.status}
+                whenTrue={t('Joined')}
+                whenFalse={t('Not Joined')}
+              />
             ),
           },
           {
-            name: 'Kubernetes Version',
+            name: t('Kubernetes Version'),
             value: cluster.kubernetesVersion || '-',
           },
           {
-            name: 'Hub Accepts Client',
+            name: t('Hub Accepts Client'),
             value:
               cluster.jsonData.spec?.hubAcceptsClient === true
-                ? 'Yes'
+                ? t('Yes')
                 : cluster.jsonData.spec?.hubAcceptsClient === false
-                ? 'No'
+                ? t('No')
                 : '-',
           },
           {
-            name: 'Lease Duration',
+            name: t('Lease Duration'),
             value: cluster.jsonData.spec?.leaseDurationSeconds
               ? `${cluster.jsonData.spec.leaseDurationSeconds}s`
               : '-',
           },
         ]}
+        extraSections={[
+          {
+            id: 'ocm.capacity',
+            section: (
+              <SectionBox title={t('Capacity & Allocatable')}>
+                <SimpleTable
+                  data={Object.keys(cluster.jsonData.status?.capacity ?? {}).map(key => ({
+                    resource: key,
+                    capacity: cluster.jsonData.status?.capacity?.[key] ?? '-',
+                    allocatable: cluster.jsonData.status?.allocatable?.[key] ?? '-',
+                  }))}
+                  columns={[
+                    { label: t('Resource'), getter: (row: { resource: string }) => row.resource },
+                    { label: t('Capacity'), getter: (row: { capacity: string }) => row.capacity },
+                    {
+                      label: t('Allocatable'),
+                      getter: (row: { allocatable: string }) => row.allocatable,
+                    },
+                  ]}
+                />
+              </SectionBox>
+            ),
+          },
+          {
+            id: 'ocm.cluster-claims',
+            section:
+              cluster.clusterClaims.length > 0 ? (
+                <SectionBox title={t('Cluster Claims')}>
+                  <SimpleTable
+                    data={cluster.clusterClaims}
+                    columns={[
+                      { label: t('Name'), getter: (row: { name: string }) => row.name },
+                      { label: t('Value'), getter: (row: { value: string }) => row.value },
+                    ]}
+                  />
+                </SectionBox>
+              ) : null,
+          },
+          {
+            id: 'ocm.taints',
+            section:
+              cluster.jsonData.spec?.taints?.length > 0 ? (
+                <SectionBox title={t('Taints')}>
+                  <SimpleTable
+                    data={cluster.jsonData.spec.taints}
+                    columns={[
+                      { label: t('Key'), getter: (row: { key: string }) => row.key },
+                      { label: t('Value'), getter: (row: { value: string }) => row.value ?? '-' },
+                      { label: t('Effect'), getter: (row: { effect: string }) => row.effect },
+                    ]}
+                  />
+                </SectionBox>
+              ) : null,
+          },
+          {
+            id: 'ocm.conditions',
+            section: (
+              <SectionBox title={t('Conditions')}>
+                <ConditionsTable resource={cluster.jsonData} />
+              </SectionBox>
+            ),
+          },
+        ]}
       />
-
-      <SectionBox title="Capacity & Allocatable">
-        <SimpleTable
-          data={Object.keys(cluster.jsonData.status?.capacity ?? {}).map(key => ({
-            resource: key,
-            capacity: cluster.jsonData.status?.capacity?.[key] ?? '-',
-            allocatable: cluster.jsonData.status?.allocatable?.[key] ?? '-',
-          }))}
-          columns={[
-            { label: 'Resource', getter: (row: { resource: string }) => row.resource },
-            { label: 'Capacity', getter: (row: { capacity: string }) => row.capacity },
-            { label: 'Allocatable', getter: (row: { allocatable: string }) => row.allocatable },
-          ]}
-        />
-      </SectionBox>
-
-      {cluster.clusterClaims.length > 0 && (
-        <SectionBox title="Cluster Claims">
-          <SimpleTable
-            data={cluster.clusterClaims}
-            columns={[
-              { label: 'Name', getter: (row: { name: string }) => row.name },
-              { label: 'Value', getter: (row: { value: string }) => row.value },
-            ]}
-          />
-        </SectionBox>
-      )}
-
-      {cluster.jsonData.spec?.taints?.length > 0 && (
-        <SectionBox title="Taints">
-          <SimpleTable
-            data={cluster.jsonData.spec.taints}
-            columns={[
-              { label: 'Key', getter: (row: { key: string }) => row.key },
-              { label: 'Value', getter: (row: { value: string }) => row.value ?? '-' },
-              { label: 'Effect', getter: (row: { effect: string }) => row.effect },
-            ]}
-          />
-        </SectionBox>
-      )}
-
-      <SectionBox title="Conditions">
-        <ConditionsTable resource={cluster} />
-      </SectionBox>
     </>
   );
 }

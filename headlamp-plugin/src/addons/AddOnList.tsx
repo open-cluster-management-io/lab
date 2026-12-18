@@ -1,35 +1,10 @@
 import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { ClusterManagementAddOn, ManagedClusterAddOn } from '../resources';
 
 export default function AddOnList() {
-  const ctx = useOCMContext();
   const [addons, error] = ClusterManagementAddOn.useList();
   const [clusterAddons] = ManagedClusterAddOn.useList();
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="Add-ons">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="Add-ons">
-        <p>This is a managed cluster. Switch to the hub cluster to see add-ons.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="Add-ons">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (

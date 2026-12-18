@@ -1,35 +1,10 @@
 import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
 import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus, useOCMContext } from '../helpers';
+import { getConditionStatus } from '../helpers';
 import { ManifestWork } from '../resources';
 
 export default function ManifestWorkList() {
-  const ctx = useOCMContext();
   const [works, error] = ManifestWork.useList();
-
-  if (ctx.type === 'loading') {
-    return (
-      <SectionBox title="ManifestWorks">
-        <p>Loading...</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'managed') {
-    return (
-      <SectionBox title="ManifestWorks">
-        <p>This is a managed cluster. Switch to the hub cluster to see manifest works.</p>
-      </SectionBox>
-    );
-  }
-
-  if (ctx.type === 'none') {
-    return (
-      <SectionBox title="ManifestWorks">
-        <p>Open Cluster Management is not installed on this cluster.</p>
-      </SectionBox>
-    );
-  }
 
   if (error) {
     return (
