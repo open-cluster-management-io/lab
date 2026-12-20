@@ -34,6 +34,26 @@ export function crdName(resource: { apiName: string; apiGroupName: string }) {
   return resource.apiName + '.' + resource.apiGroupName;
 }
 
+/** Links an object to its custom-resource page on its own connection. */
+export function objectLink(item: KubeObject, children: ReactNode = item.metadata.name) {
+  return (
+    <CustomResourceLink
+      key={item.metadata.uid}
+      cluster={item.cluster}
+      crd={crdName(item._class())}
+      namespace={item.metadata.namespace}
+      name={item.metadata.name}
+    >
+      {children}
+    </CustomResourceLink>
+  );
+}
+
+/** An objectLink that shows the namespace too, for tables without a Namespace column. */
+export function namespacedObjectLink(item: KubeObject) {
+  return objectLink(item, item.metadata.namespace + '/' + item.metadata.name);
+}
+
 /** A Name column that opens the resource's custom-resource page on its own connection. */
 export function customResourceNameColumn<T extends KubeObject>(
   label: string,

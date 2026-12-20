@@ -8,6 +8,7 @@ import {
   ResourceError,
   ResourceErrorNotice,
   ResourceListResult,
+  scopedList,
 } from '../common/ResourceState';
 import { useOCMPageConnections } from '../helpers';
 import { Klusterlet } from '../resources';
@@ -27,7 +28,7 @@ const AgentPodSource = memo(function AgentPodSource({
   cluster: string;
   report: Report;
 }) {
-  const klusterlets = Klusterlet.useList({ cluster });
+  const klusterlets = scopedList(Klusterlet.useList({ cluster }));
   const { items, error } = klusterlets;
   const namespaceFailed = error && (!items?.length || error.status === 401);
   const namespacePending = !namespaceFailed && isResourceListLoading(klusterlets);
@@ -67,10 +68,12 @@ function AgentPodWatch({
   namespaceError?: ResourceError;
   report: Report;
 }) {
-  const { items, error, isFetching } = K8s.ResourceClasses.Pod.useList({
-    cluster,
-    namespace: namespaces,
-  });
+  const { items, error, isFetching } = scopedList(
+    K8s.ResourceClasses.Pod.useList({
+      cluster,
+      namespace: namespaces,
+    })
+  );
   useEffect(
     () => report(cluster, { pods: { items, error, isFetching }, namespaceError }),
     [cluster, report, items, error, isFetching, namespaceError]

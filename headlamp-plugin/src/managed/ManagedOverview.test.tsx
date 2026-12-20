@@ -133,6 +133,22 @@ it('renders the configuration and conditions for every Klusterlet', () => {
     klusterlet('hosted-singleton', 'east-agents', 'SingletonHosted', 'edge-east'),
     klusterlet('klusterlet', 'west-agents', 'Default', 'edge-west'),
   ];
+  Object.assign(klusterlets[1].jsonData.spec, {
+    clusterName: 'hosted-west',
+    deployOption: {
+      mode: 'SingletonHosted',
+      hosted: { managementClusterName: 'infra-west' },
+      reportHostingCluster: 'Enable',
+    },
+    registrationConfiguration: {
+      featureGates: [{ feature: 'ClusterClaim', mode: 'Enable' }],
+      clusterClaimConfiguration: {
+        maxCustomClusterClaims: 0,
+        reservedClusterClaimSuffixes: ['site.example'],
+      },
+    },
+    workConfiguration: { featureGates: [{ feature: 'ManifestWorkReplicaSet', mode: 'Disable' }] },
+  });
   listKlusterlets.mockImplementation((options?: { cluster: string }) => ({
     items: options?.cluster
       ? klusterlets.filter(klusterlet => klusterlet.cluster === options.cluster)
@@ -147,6 +163,15 @@ it('renders the configuration and conditions for every Klusterlet', () => {
   expect(screen.getByRole('heading', { name: 'edge-east / hosted-singleton' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'edge-west / klusterlet' })).toBeTruthy();
   expect(screen.getByText('SingletonHosted')).toBeTruthy();
+  for (const text of [
+    'infra-west',
+    'hosted-west',
+    'ClusterClaim · Enable',
+    'ManifestWorkReplicaSet · Disable',
+    'site.example',
+    '0',
+  ])
+    expect(screen.getByText(text)).toBeTruthy();
   expect(screen.getByText('west-agents')).toBeTruthy();
   expect(screen.getAllByText('Conditions for klusterlet')).toHaveLength(2);
   expect(screen.getByText('Conditions for hosted-singleton')).toBeTruthy();
@@ -286,4 +311,31 @@ describe('Agent Pods', () => {
       'Updates for agent namespace information on edge-east were interrupted.'
     );
   });
+});
+
+it('shows ordered bootstrap references only as configured when the multiple hubs gate is disabled', () => {
+  const agent = klusterlet('east', 'agents', 'Default', 'edge-east');
+  const registration = {
+    bootstrapKubeConfigs: {
+      type: 'LocalSecrets',
+      localSecretsConfig: {
+        kubeConfigSecrets: [{ name: 'primary-hub' }, { name: 'backup-hub' }],
+        hubConnectionTimeoutSeconds: 240,
+      },
+    },
+    featureGates: [{ feature: 'MultipleHubs', mode: 'Disable' }],
+  };
+  agent.jsonData.spec.registrationConfiguration = registration;
+  listKlusterlets.mockReturnValue({ items: [agent], error: null });
+  listPods.mockReturnValue({ items: [], error: null });
+  const view = render(<ManagedOverview />);
+  expect(screen.getByText(/configured order is inactive/)).toBeTruthy();
+  expect(screen.getAllByRole('listitem').map(r => r.textContent)).toEqual([
+    'primary-hub',
+    'backup-hub',
+  ]);
+  registration.featureGates[0].mode = 'Enable';
+  view.rerender(<ManagedOverview />);
+  expect(screen.queryByText(/configured order is inactive/)).toBeNull();
+  expect(screen.getByText(/240s/)).toBeTruthy();
 });
