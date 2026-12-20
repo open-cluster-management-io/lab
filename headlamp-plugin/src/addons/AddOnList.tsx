@@ -1,65 +1,71 @@
-import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { getConditionStatus } from '../helpers';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { Link } from '@kinvolk/headlamp-plugin/lib/components/common';
+import OCMResourceList from '../common/OCMResourceList';
+import { hubListState, ResourceErrorNotice, watchWarning } from '../common/ResourceState';
+import { getConditionStatus, useOCMPageClusters } from '../helpers';
 import { ClusterManagementAddOn, ManagedClusterAddOn } from '../resources';
 
 export default function AddOnList() {
-  const [addons, error] = ClusterManagementAddOn.useList();
-  const [clusterAddons] = ManagedClusterAddOn.useList();
+  const { t } = useTranslation();
+  const clusters = useOCMPageClusters();
+  const addons = ClusterManagementAddOn.useList({ clusters });
+  const clusterAddons = ManagedClusterAddOn.useList({ clusters });
+  const relatedError = clusterAddons.error ?? watchWarning(clusterAddons);
 
-  if (error) {
-    return (
-      <SectionBox title="Add-ons">
-        <p>Error loading add-ons: {error.toString()}</p>
-      </SectionBox>
-    );
-  }
-
-  const clusterAddonsByName = new Map<string, InstanceType<typeof ManagedClusterAddOn>[]>();
-  clusterAddons?.forEach((ca: InstanceType<typeof ManagedClusterAddOn>) => {
-    const list = clusterAddonsByName.get(ca.metadata.name) ?? [];
+  const installationsByHubAndName = new Map<string, InstanceType<typeof ManagedClusterAddOn>[]>();
+  clusterAddons.items?.forEach((ca: InstanceType<typeof ManagedClusterAddOn>) => {
+    const key = JSON.stringify([ca.cluster, ca.metadata.name]);
+    const list = installationsByHubAndName.get(key) ?? [];
     list.push(ca);
-    clusterAddonsByName.set(ca.metadata.name, list);
+    installationsByHubAndName.set(key, list);
   });
 
   return (
     <>
-      <SectionBox title="Add-ons">
-        <SimpleTable
-          data={addons}
-          columns={[
-            {
-              label: 'Name',
-              getter: (a: InstanceType<typeof ClusterManagementAddOn>) => (
-                <Link routeName="ocm-addon-detail" params={{ name: a.metadata.name }}>
-                  {a.displayName}
-                </Link>
-              ),
-              sort: true,
-            },
-            {
-              label: 'Install Strategy',
-              getter: (a: InstanceType<typeof ClusterManagementAddOn>) => a.installStrategy,
-            },
-            {
-              label: 'Clusters',
-              getter: (a: InstanceType<typeof ClusterManagementAddOn>) => {
-                const cas = clusterAddonsByName.get(a.metadata.name) ?? [];
-                const available = cas.filter((ca: InstanceType<typeof ManagedClusterAddOn>) => {
-                  const cond = getConditionStatus(ca.jsonData.status?.conditions, 'Available');
-                  return cond?.status === 'True';
-                }).length;
-                return `${available} / ${cas.length} available`;
-              },
-            },
-            {
-              label: 'Age',
-              getter: (a: InstanceType<typeof ClusterManagementAddOn>) =>
-                a.metadata.creationTimestamp ?? '-',
-              sort: true,
-            },
-          ]}
+      {relatedError && (
+        <ResourceErrorNotice
+          error={relatedError}
+          resource={t('managed cluster add-ons')}
+          hasData={!!clusterAddons.items?.length}
         />
-      </SectionBox>
+      )}
+      <OCMResourceList<ClusterManagementAddOn>
+        id="ocm-clustermanagementaddons"
+        title={t('Add-ons')}
+        result={addons}
+        relatedList={clusterAddons}
+        resource={t('add-ons')}
+        empty={t('No add-ons found.')}
+        columns={[
+          {
+            id: 'name',
+            label: t('Name'),
+            getValue: a => a.displayName,
+            render: a => <Link kubeObject={a}>{a.displayName}</Link>,
+          },
+          'cluster',
+          {
+            label: t('Install Strategy'),
+            getValue: (a: InstanceType<typeof ClusterManagementAddOn>) => a.installStrategy,
+          },
+          {
+            label: t('Clusters'),
+            getValue: (a: InstanceType<typeof ClusterManagementAddOn>) => {
+              const state = hubListState(clusterAddons, a.cluster);
+              if (state === 'unavailable') return t('Unavailable');
+              if (state === 'loading') return t('Loading…');
+              const cas =
+                installationsByHubAndName.get(JSON.stringify([a.cluster, a.metadata.name])) ?? [];
+              const available = cas.filter((ca: InstanceType<typeof ManagedClusterAddOn>) => {
+                const cond = getConditionStatus(ca.jsonData.status?.conditions, 'Available');
+                return cond?.status === 'True';
+              }).length;
+              return t('{{available}} / {{total}} available', { available, total: cas.length });
+            },
+          },
+          'age',
+        ]}
+      />
     </>
   );
 }
