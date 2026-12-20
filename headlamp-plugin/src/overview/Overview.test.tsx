@@ -70,6 +70,13 @@ describe('Fleet Overview', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 
+  it('labels totals as incomplete while another hub is loading', () => {
+    listClusters.mockReturnValue({ items: [cluster], error: null, isLoading: true });
+    render(<Overview />);
+    expect(screen.getByText('Availability 0 / 1')).toBeTruthy();
+    expect(screen.getByText('Results are incomplete.')).toBeTruthy();
+  });
+
   it.each([
     { items: [], error: null, isFetching: true },
     { items: [], error: { status: 403 }, isFetching: false },
