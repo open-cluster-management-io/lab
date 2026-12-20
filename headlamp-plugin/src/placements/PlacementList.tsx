@@ -1,76 +1,90 @@
-import { Link, SectionBox, SimpleTable } from '@kinvolk/headlamp-plugin/lib/components/common';
-import StatusLabel, { conditionToStatus } from '../common/StatusLabel';
-import { getConditionStatus } from '../helpers';
-import { Placement } from '../resources';
+import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
+import { customResourceNameColumn } from '../common/CustomResourceLink';
+import ManagedClusterLink from '../common/ManagedClusterLink';
+import OCMResourceList from '../common/OCMResourceList';
+import { useConditionColumn } from '../common/StatusLabel';
+import { useSelectedNamespaces } from '../common/useSelectedNamespaces';
+import { useOCMPageClusters } from '../helpers';
+import { AddOnPlacementScore, Placement } from '../resources';
+import { schedulingWarnings } from './Impact';
+
+/** Kept apart from the placements so score updates re-render only this table. */
+export function AddOnScoreList() {
+  const { t } = useTranslation();
+  const clusters = useOCMPageClusters();
+  const namespace = useSelectedNamespaces();
+  const scores = AddOnPlacementScore.useList({ clusters, namespace });
+  return (
+    <OCMResourceList<AddOnPlacementScore>
+      id="ocm-addonplacementscores"
+      title={t('Add-on Scores')}
+      namespaced
+      result={scores}
+      resource="AddOnPlacementScore"
+      empty={t('No matching score reports found.')}
+      columns={[
+        customResourceNameColumn(t('Name'), AddOnPlacementScore),
+        'cluster',
+        {
+          label: t('Managed Cluster'),
+          getValue: score => score.metadata.namespace,
+          render: score => (
+            <ManagedClusterLink hub={score.cluster} name={score.metadata.namespace} />
+          ),
+        },
+        {
+          label: t('Add-on Scores'),
+          getValue: score => score.scores.map(s => s.name + ' = ' + s.value).join(', ') || '-',
+        },
+        { label: t('Valid Until'), getValue: score => score.jsonData.status?.validUntil || '-' },
+        'age',
+      ]}
+    />
+  );
+}
 
 export default function PlacementList() {
-  const [placements, error] = Placement.useList();
-
-  if (error) {
-    return (
-      <SectionBox title="Placements">
-        <p>Error loading placements: {error.toString()}</p>
-      </SectionBox>
-    );
-  }
+  const { t } = useTranslation();
+  const conditionColumn = useConditionColumn();
+  const clusters = useOCMPageClusters();
+  const namespace = useSelectedNamespaces();
+  const result = Placement.useList({ clusters, namespace });
 
   return (
-    <SectionBox title="Placements">
-      <SimpleTable
-        data={placements}
-        columns={[
-          {
-            label: 'Name',
-            getter: (p: InstanceType<typeof Placement>) => (
-              <Link
-                routeName="ocm-placement-detail"
-                params={{ namespace: p.metadata.namespace, name: p.metadata.name }}
-              >
-                {p.metadata.name}
-              </Link>
-            ),
-            sort: true,
-          },
-          {
-            label: 'Namespace',
-            getter: (p: InstanceType<typeof Placement>) => p.metadata.namespace,
-          },
-          {
-            label: 'Cluster Sets',
-            getter: (p: InstanceType<typeof Placement>) =>
-              p.jsonData.spec?.clusterSets?.join(', ') || '-',
-          },
-          {
-            label: 'Selected',
-            getter: (p: InstanceType<typeof Placement>) =>
-              `${p.numberOfSelectedClusters}` +
-              (p.jsonData.spec?.numberOfClusters ? ` / ${p.jsonData.spec.numberOfClusters}` : ''),
-          },
-          {
-            label: 'Status',
-            getter: (p: InstanceType<typeof Placement>) => {
-              const satisfied = getConditionStatus(
-                p.jsonData.status?.conditions,
-                'PlacementSatisfied'
-              );
-              return (
-                <StatusLabel status={conditionToStatus(satisfied?.status)}>
-                  {satisfied?.status === 'True'
-                    ? 'Satisfied'
-                    : satisfied?.status === 'False'
-                    ? 'Not Satisfied'
-                    : 'Unknown'}
-                </StatusLabel>
-              );
-            },
-          },
-          {
-            label: 'Age',
-            getter: (p: InstanceType<typeof Placement>) => p.metadata.creationTimestamp ?? '-',
-            sort: true,
-          },
-        ]}
-      />
-    </SectionBox>
+    <OCMResourceList<Placement>
+      id="ocm-placements"
+      title={t('Placements')}
+      namespaced
+      result={result}
+      resource={t('placements')}
+      empty={t('No placements found.')}
+      columns={[
+        'name',
+        'cluster',
+        'namespace',
+        {
+          label: t('Cluster Sets'),
+          getValue: (p: InstanceType<typeof Placement>) =>
+            p.jsonData.spec?.clusterSets?.join(', ') || '-',
+        },
+        {
+          label: t('Selected'),
+          getValue: (p: InstanceType<typeof Placement>) =>
+            `${p.numberOfSelectedClusters}` +
+            (p.jsonData.spec?.numberOfClusters !== undefined
+              ? ` / ${p.jsonData.spec.numberOfClusters}`
+              : ''),
+        },
+        {
+          label: t('Scheduling'),
+          getValue: p =>
+            schedulingWarnings(p.metadata, p.jsonData.spec)
+              .map(w => t(w))
+              .join(' · ') || '-',
+        },
+        conditionColumn(t('Status'), 'PlacementSatisfied', t('Satisfied'), t('Not Satisfied')),
+        'age',
+      ]}
+    />
   );
 }
