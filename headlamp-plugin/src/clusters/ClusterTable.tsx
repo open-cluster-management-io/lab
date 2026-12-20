@@ -20,7 +20,9 @@ export function ClusterTable({ clusters }: { clusters: ResourceListResult<Manage
         {
           label: t('Role'),
           getValue: cluster =>
-            cluster.metadata.labels?.['local-cluster'] === 'true' ? t('Hub') : t('Managed'),
+            cluster.metadata.labels?.['local-cluster']?.toLowerCase() === 'true'
+              ? t('Hub')
+              : t('Managed'),
         },
         conditionColumn(
           t('Status'),

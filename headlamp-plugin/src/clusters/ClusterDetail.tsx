@@ -2,31 +2,35 @@ import { useTranslation } from '@kinvolk/headlamp-plugin/lib';
 import {
   ConditionsTable,
   DetailsGrid,
-  Loader,
   SectionBox,
   SimpleTable,
 } from '@kinvolk/headlamp-plugin/lib/components/common';
-import { ResourceErrorNotice } from '../common/ResourceState';
+import { accessLost, ResourceErrorNotice, ResourceUnavailable } from '../common/ResourceState';
+import { SpecEditor } from '../common/SpecEditor';
 import { ConditionStatusLabel } from '../common/StatusLabel';
 import { DetailCoordinates, useDetailCoordinates } from '../common/useDetailCoordinates';
+import { identityKey } from '../common/writes';
 import { getConditionStatus } from '../helpers';
 import { ManagedCluster } from '../resources';
+import { ClusterActions } from './ClusterActions';
+import ClusterDashboard from './ClusterDashboard';
 import GoToCluster from './GoToCluster';
+import JoinCluster from './JoinCluster';
+import { SpokeReports } from './SpokeReports';
 
 export default function ClusterDetail(selected: DetailCoordinates = {}) {
   const { t } = useTranslation();
   const { namespace, name, cluster: connection } = useDetailCoordinates(selected);
   const [cluster, error] = ManagedCluster.useGet(name!, namespace, { cluster: connection });
 
-  if (!cluster || error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  if (!cluster || accessLost(error)) {
     return (
-      <SectionBox title={t('Managed Cluster')}>
-        {error ? (
-          <ResourceErrorNotice error={error} resource={t('Managed cluster')} />
-        ) : (
-          <Loader title={t('Loading Managed cluster…')} />
-        )}
-      </SectionBox>
+      <ResourceUnavailable
+        title={t('Managed Cluster')}
+        resource={t('Managed cluster')}
+        loading={t('Loading Managed cluster…')}
+        error={error}
+      />
     );
   }
 
@@ -47,6 +51,13 @@ export default function ClusterDetail(selected: DetailCoordinates = {}) {
         namespace={cluster.metadata.namespace}
         withEvents
         actions={[
+          <ClusterActions
+            key={identityKey(cluster) + '-actions'}
+            item={cluster}
+            disabled={!!error}
+          />,
+          <JoinCluster key={identityKey(cluster)} cluster={cluster} disabled={!!error} />,
+          <SpecEditor key="create-work" item={cluster} createWork disabled={!!error} />,
           <GoToCluster
             key="go-to-cluster"
             hub={cluster.cluster}
@@ -96,6 +107,16 @@ export default function ClusterDetail(selected: DetailCoordinates = {}) {
         ]}
         extraSections={[
           {
+            id: 'ocm.cluster-operations',
+            section: (
+              <ClusterDashboard
+                key={identityKey(cluster)}
+                cluster={cluster}
+                disabled={!!error || !!cluster.metadata.deletionTimestamp}
+              />
+            ),
+          },
+          {
             id: 'ocm.capacity',
             section: (
               <SectionBox title={t('Capacity & Allocatable')}>
@@ -119,18 +140,7 @@ export default function ClusterDetail(selected: DetailCoordinates = {}) {
           },
           {
             id: 'ocm.cluster-claims',
-            section:
-              cluster.clusterClaims.length > 0 ? (
-                <SectionBox title={t('Cluster Claims')}>
-                  <SimpleTable
-                    data={cluster.clusterClaims}
-                    columns={[
-                      { label: t('Name'), getter: (row: { name: string }) => row.name },
-                      { label: t('Value'), getter: (row: { value: string }) => row.value },
-                    ]}
-                  />
-                </SectionBox>
-              ) : null,
+            section: <SpokeReports cluster={cluster} />,
           },
           {
             id: 'ocm.taints',
