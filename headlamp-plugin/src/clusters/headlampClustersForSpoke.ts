@@ -1,19 +1,13 @@
 import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { useMemo } from 'react';
+import { isReadable } from '../common/ResourceState';
+import { ClusterProfile } from '../resources';
 import {
   ClusterDiscoveryOrigin,
-  clusterProfileResource,
   clusterProfileSelector,
-  inventoryGroup,
   isClusterProfileOrigin,
+  originMatchesProfile,
 } from './clusterProfile';
-
-class ClusterProfile extends K8s.cluster.KubeObject {
-  static kind = 'ClusterProfile';
-  static apiName = clusterProfileResource;
-  static apiVersion = `${inventoryGroup}/v1alpha1`;
-  static isNamespaced = true;
-}
 
 interface HeadlampClusterForSpoke {
   name: string;
@@ -37,28 +31,28 @@ export function useHeadlampClustersForSpoke(hub: string, spokeName: string) {
 
     return {
       candidates,
-      requests: namespaces.size > 0 ? [{ cluster: hub, namespaces: [...namespaces].sort() }] : [],
+      requests:
+        spokeName && namespaces.size > 0
+          ? [{ cluster: hub, namespaces: [...namespaces].sort() }]
+          : [],
     };
-  }, [configuredClusters, hub]);
+  }, [configuredClusters, hub, spokeName]);
 
   const listOptions = {
     requests,
     labelSelector: clusterProfileSelector(spokeName),
   };
-  const { items } = ClusterProfile.useList(listOptions);
+  const result = ClusterProfile.useList(listOptions);
+  const { items } = result;
+  const readable = isReadable(result);
 
   return useMemo<HeadlampClusterForSpoke[]>(() => {
+    if (!spokeName || !readable) return [];
     const profilesByUid = new Map((items ?? []).map(profile => [profile.metadata.uid, profile]));
     const headlampClusters = candidates.flatMap(({ name, origin }) => {
       const { resource } = origin;
       const profile = profilesByUid.get(resource.uid);
-      if (
-        profile?.cluster !== hub ||
-        profile.metadata.namespace !== resource.namespace ||
-        profile.metadata.name !== resource.name
-      ) {
-        return [];
-      }
+      if (profile?.cluster !== hub || !originMatchesProfile(origin, profile)) return [];
 
       return [{ name, namespace: resource.namespace, provider: origin.entryKey }];
     });
@@ -69,5 +63,5 @@ export function useHeadlampClustersForSpoke(hub: string, spokeName: string) {
         a.provider.localeCompare(b.provider) ||
         a.name.localeCompare(b.name)
     );
-  }, [candidates, hub, items]);
+  }, [candidates, hub, items, readable, spokeName]);
 }

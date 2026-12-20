@@ -3,13 +3,25 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ResourceError } from '../common/ResourceState';
 
-export type OCMRole = 'hub' | 'managed';
+export type OCMRole = 'hub' | 'managed' | 'fleet';
 type RoleDiscovery = { clusters: string[]; errors: { cluster: string; error: ResourceError }[] };
+interface ManagedAPIs {
+  agents?: string[];
+  applied?: string[];
+  claims?: string[];
+  properties?: string[];
+}
 type OCMContext =
   | { type: 'loading' }
-  | { type: 'ready'; hub: RoleDiscovery; managed: RoleDiscovery };
+  | {
+      type: 'ready';
+      hub: RoleDiscovery;
+      fleet: RoleDiscovery;
+      managed: RoleDiscovery & ManagedAPIs;
+    };
 
-export interface PageConnections {
+export interface PageConnections extends ManagedAPIs {
+  fleetClusters?: string[];
   clusters?: string[];
   label: (name: string) => string;
   clusterColumn:
@@ -35,12 +47,15 @@ export function useOCMPageClusters() {
   return useOCMPageConnections().clusters;
 }
 
-async function hasResource(cluster: string, apiVersion: string, resource: string) {
+export async function hasResource(cluster: string, apiVersion: string, resource: string) {
   try {
-    const discovery: { resources: { name: string }[] } = await ApiProxy.clusterRequest(
-      `/apis/${apiVersion}`,
-      { cluster, autoLogoutOnAuthError: false }
-    );
+    // Absent API groups can return a plain-text 404 from the Kubernetes API server.
+    const response: Response = await ApiProxy.clusterRequest(`/apis/${apiVersion}`, {
+      cluster,
+      autoLogoutOnAuthError: false,
+      isJSON: false,
+    });
+    const discovery: { resources: { name: string }[] } = await response.json();
     return discovery.resources.some(item => item.name === resource);
   } catch (error) {
     if ((error as ResourceError).status === 404) return false;
@@ -75,8 +90,37 @@ function discoverOCM(clusterKey: string, navigation: string): Promise<OCMContext
   const request = Promise.all([
     discoverRole(clusters, 'cluster.open-cluster-management.io/v1', 'managedclusters'),
     discoverRole(clusters, 'operator.open-cluster-management.io/v1', 'klusterlets'),
+    discoverRole(clusters, 'work.open-cluster-management.io/v1', 'appliedmanifestworks'),
+    discoverRole(clusters, 'cluster.open-cluster-management.io/v1alpha1', 'clusterclaims'),
+    discoverRole(clusters, 'about.k8s.io/v1alpha1', 'clusterproperties'),
+    discoverRole(clusters, 'fleetconfig.open-cluster-management.io/v1beta1', 'hubs'),
   ])
-    .then(([hub, managed]): OCMContext => ({ type: 'ready', hub, managed }))
+    .then(([hub, agents, applied, claims, properties, fleet]): OCMContext => {
+      const managed = clusters.filter(
+        c => agents.clusters.includes(c) || applied.clusters.includes(c)
+      );
+      const errors = new Map(
+        [
+          ...agents.errors,
+          ...applied.errors,
+          ...properties.errors.filter(e => managed.includes(e.cluster)),
+          ...claims.errors.filter(e => managed.includes(e.cluster)),
+        ].map(e => [e.cluster, e])
+      );
+      return {
+        type: 'ready',
+        hub,
+        fleet,
+        managed: {
+          clusters: managed,
+          errors: [...errors.values()],
+          agents: agents.clusters,
+          applied: applied.clusters,
+          properties: properties.clusters.filter(c => managed.includes(c)),
+          claims: claims.clusters.filter(c => managed.includes(c)),
+        },
+      };
+    })
     .finally(() => inFlight.delete(requestKey));
   inFlight.set(requestKey, request);
   return request;
@@ -98,7 +142,10 @@ export function useOCMContext(clusters: string[]): OCMContext {
     context.type === 'ready' &&
     (context.hub.errors.length > 0 ||
       context.managed.errors.length > 0 ||
-      (!context.hub.clusters.length && !context.managed.clusters.length));
+      context.fleet.errors.length > 0 ||
+      (!context.fleet.clusters.length &&
+        !context.hub.clusters.length &&
+        !context.managed.clusters.length));
   const shouldDiscover = context.type === 'loading' || (retry && result.navigation !== navigation);
 
   useEffect(() => {
@@ -117,15 +164,22 @@ export function useOCMContext(clusters: string[]): OCMContext {
 
 export function getConditionStatus(
   conditions:
-    | Array<{ type: string; status: string; message?: string; reason?: string }>
+    | Array<{
+        type: string;
+        status: string;
+        message?: string;
+        reason?: string;
+        lastTransitionTime?: string;
+      }>
     | undefined,
   conditionType: string
-): { status: string; message: string; reason: string } | null {
+): { status: string; message: string; reason: string; lastTransitionTime?: string } | null {
   if (!conditions) return null;
   const condition = conditions.find(c => c.type === conditionType);
   if (!condition) return null;
   return {
     status: condition.status,
+    lastTransitionTime: condition.lastTransitionTime,
     message: condition.message ?? '',
     reason: condition.reason ?? '',
   };

@@ -40,3 +40,15 @@ export function isClusterProfileOrigin(
     !!resource.uid
   );
 }
+
+/** Whether a connection's origin names exactly this ClusterProfile object. */
+export function originMatchesProfile(
+  { resource }: ClusterDiscoveryOrigin,
+  { metadata }: { metadata: { uid?: string; namespace?: string; name: string } }
+) {
+  return (
+    resource.uid === metadata.uid &&
+    resource.namespace === metadata.namespace &&
+    resource.name === metadata.name
+  );
+}

@@ -8,7 +8,14 @@ import {
 import type { KubeObject } from '@kinvolk/headlamp-plugin/lib/k8s/cluster';
 import { useMemo } from 'react';
 import { useOCMPageConnections } from '../helpers';
-import { ResourceErrorNotice, type ResourceListResult, ResourceListState } from './ResourceState';
+import {
+  accessLost,
+  ResourceErrorNotice,
+  type ResourceListResult,
+  ResourceListState,
+  scopedList,
+  signedInItems,
+} from './ResourceState';
 
 const allNamespaces = { namespaces: new Set<string>() };
 
@@ -52,7 +59,7 @@ export function useResourceRows<T extends KubeObject>(
 export default function OCMResourceList<T extends KubeObject>({
   id,
   title,
-  result,
+  result: raw,
   relatedList,
   resource,
   empty,
@@ -68,15 +75,38 @@ export default function OCMResourceList<T extends KubeObject>({
   namespaced?: boolean;
   columns: ResourceTableProps<T>['columns'];
 }) {
-  const { clusterColumn } = useOCMPageConnections();
-  const rows = useResourceRows(result.items, relatedList);
+  const { clusterColumn, label } = useOCMPageConnections();
+  const result = scopedList(raw);
+  const rows = useResourceRows(signedInItems(result), relatedList);
   const headerProps = { noNamespaceFilter: !namespaced, titleSideActions: [] };
-  if (!result.items?.length || result.error?.status === 401) {
+  const errors = result.errors?.length ? result.errors : result.error ? [result.error] : [];
+  // Headlamp issues one LIST per namespace. Show the same access failure once per hub.
+  const failures = new Map(
+    errors.map(error => [
+      JSON.stringify([error.cluster, error.status, accessLost(error) ? null : error.message]),
+      error,
+    ])
+  );
+  const notices = Array.from(failures, ([key, error]) => (
+    <ResourceErrorNotice
+      key={key}
+      error={error}
+      resource={
+        error.cluster && !error.interrupted ? label(error.cluster) + ' / ' + resource : resource
+      }
+      hasData={!!rows?.length}
+    />
+  ));
+  if (!rows?.length) {
     return (
       <SectionBox title={<SectionFilterHeader title={title} {...headerProps} />}>
-        <ResourceListState result={result} resource={resource} empty={empty}>
-          {() => null}
-        </ResourceListState>
+        {notices.length ? (
+          notices
+        ) : (
+          <ResourceListState result={result} resource={resource} empty={empty}>
+            {() => null}
+          </ResourceListState>
+        )}
       </SectionBox>
     );
   }
@@ -92,7 +122,7 @@ export default function OCMResourceList<T extends KubeObject>({
       enableRowActions={false}
       enableRowSelection={false}
     >
-      {result.error && <ResourceErrorNotice error={result.error} resource={resource} hasData />}
+      {notices}
     </ResourceListView>
   );
 }

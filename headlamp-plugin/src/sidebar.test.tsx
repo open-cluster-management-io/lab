@@ -4,7 +4,7 @@ import { MemoryRouter, useHistory } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerOCMSidebar } from './sidebar';
 
-type Role = 'hub' | 'managed' | 'none' | 'signed-out';
+type Role = 'hub' | 'managed' | 'fleet' | 'none' | 'signed-out';
 type Filter = (entry: { name: string }) => { name: string } | null;
 
 const { selected, roles, discovery, registry } = vi.hoisted(() => ({
@@ -38,8 +38,11 @@ const pages = [
   'ocm',
   'ocm-overview',
   'ocm-clusters',
+  'ocm-clustersets',
   'ocm-placements',
+  'ocm-policies',
   'ocm-manifestwork',
+  'ocm-manifestworkreplicasets',
   'ocm-addons',
   'ocm-managed',
   'workloads',
@@ -73,11 +76,13 @@ beforeEach(() => {
   discovery.mockReset().mockImplementation(async (path: string, { cluster }) => {
     const role = roles[cluster];
     if (role === 'signed-out') throw Object.assign(new Error('Unauthorized'), { status: 401 });
+    if (role === 'fleet' && path === '/apis/fleetconfig.open-cluster-management.io/v1beta1')
+      return Response.json({ resources: [{ name: 'hubs' }] });
     if (role === 'hub' && path === '/apis/cluster.open-cluster-management.io/v1') {
-      return { resources: [{ name: 'managedclusters' }] };
+      return Response.json({ resources: [{ name: 'managedclusters' }] });
     }
     if (role === 'managed' && path === '/apis/operator.open-cluster-management.io/v1') {
-      return { resources: [{ name: 'klusterlets' }] };
+      return Response.json({ resources: [{ name: 'klusterlets' }] });
     }
     throw Object.assign(new Error('Not Found'), { status: 404 });
   });
@@ -95,8 +100,11 @@ describe('OCM sidebar', () => {
         'ocm',
         'ocm-overview',
         'ocm-clusters',
+        'ocm-clustersets',
         'ocm-placements',
+        'ocm-policies',
         'ocm-manifestwork',
+        'ocm-manifestworkreplicasets',
         'ocm-addons',
         'workloads',
       ])
@@ -121,6 +129,15 @@ describe('OCM sidebar', () => {
     view('mixed-hub', 'mixed-spoke');
     await waitFor(() => expect(registry.refreshes).toBeGreaterThan(refreshes));
     expect(shown()).toEqual(pages);
+  });
+
+  it('keeps Fleet Issues available on a FleetConfig controller without a hub', async () => {
+    roles.controller = 'fleet';
+    view('controller');
+    await waitFor(() => expect(registry.filter({ name: 'ocm-overview' })).toBeNull());
+    expect(registry.filter({ name: 'ocm-issues' })).toBeTruthy();
+    expect(registry.filter({ name: 'ocm-fleetconfig' })).toBeTruthy();
+    expect(registry.filter({ name: 'ocm-cluster-proxy' })).toBeNull();
   });
 
   it('shows only the agent page when two managed clusters are selected', async () => {

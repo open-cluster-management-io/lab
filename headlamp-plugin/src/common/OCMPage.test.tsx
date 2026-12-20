@@ -31,6 +31,35 @@ afterEach(() => {
 });
 
 describe('OCMPage', () => {
+  it('discovers an applied-work-only spoke separately from its hosting cluster', async () => {
+    selection.clusters = ['spoke', 'host'];
+    discover
+      .mockReset()
+      .mockImplementation(async (path: string, { cluster }: { cluster: string }) => {
+        if (cluster === 'spoke' && path.includes('/work.'))
+          return Response.json({ resources: [{ name: 'appliedmanifestworks' }] });
+        if (cluster === 'host' && path.includes('/operator.'))
+          return Response.json({ resources: [{ name: 'klusterlets' }] });
+        throw Object.assign(new Error(), { status: 404 });
+      });
+    function Connections() {
+      const { agents, applied } = useContext(OCMPageConnections);
+      return (
+        <p>
+          {agents?.join(',')} / {applied?.join(',')}
+        </p>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <OCMPage clusterRole="managed" title="Agent">
+          <Connections />
+        </OCMPage>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText('host / spoke')).toBeTruthy();
+  });
+
   it('scopes each page to its own connections and keeps readable agents when another cluster denies discovery', async () => {
     selection.clusters = ['hub', 'east', 'denied'];
     discover
@@ -38,10 +67,10 @@ describe('OCMPage', () => {
       .mockImplementation(async (path: string, { cluster }: { cluster: string }) => {
         if (cluster === 'denied') throw Object.assign(new Error('Forbidden'), { status: 403 });
         if (cluster === 'hub' && path.includes('/cluster.'))
-          return { resources: [{ name: 'managedclusters' }] };
+          return Response.json({ resources: [{ name: 'managedclusters' }] });
         if (cluster === 'east' && path.includes('/operator.'))
-          return { resources: [{ name: 'klusterlets' }] };
-        return { resources: [] };
+          return Response.json({ resources: [{ name: 'klusterlets' }] });
+        return Response.json({ resources: [] });
       });
     function ActiveClusters() {
       return <p>{useOCMPageClusters()?.join(',')}</p>;
@@ -81,7 +110,9 @@ describe('OCMPage', () => {
     };
     selection.clusters = Object.keys(config);
     useClustersConf.mockReturnValue(config);
-    discover.mockReset().mockResolvedValue({ resources: [{ name: 'klusterlets' }] });
+    discover
+      .mockReset()
+      .mockImplementation(async () => Response.json({ resources: [{ name: 'klusterlets' }] }));
     function Rows() {
       const { clusterColumn, clusters } = useContext(OCMPageConnections);
       if (clusterColumn === 'cluster') return null;
@@ -144,7 +175,9 @@ describe('OCMPage', () => {
     );
 
     expect((await screen.findByRole('alert')).textContent).toContain('Discovery unavailable');
-    discover.mockResolvedValue({ resources: [{ name: 'managedclusters' }] });
+    discover.mockImplementation(async () =>
+      Response.json({ resources: [{ name: 'managedclusters' }] })
+    );
     act(() => history.push('/c/hub/ocm/clusters/west'));
 
     expect(await screen.findByText('west')).toBeTruthy();
@@ -155,4 +188,24 @@ describe('OCMPage', () => {
     expect(screen.getByText('north')).toBeTruthy();
     expect(discover).not.toHaveBeenCalled();
   });
+});
+
+it('discovers a FleetConfig controller even when neither hub nor agent APIs are local', async () => {
+  selection.clusters = ['control', 'unrelated'];
+  discover.mockImplementation(async (path: string, { cluster }: { cluster: string }) =>
+    Response.json({
+      resources: cluster === 'control' && path.includes('/fleetconfig.') ? [{ name: 'hubs' }] : [],
+    })
+  );
+  function Connections() {
+    return <p>{useOCMPageClusters()?.join(',')}</p>;
+  }
+  render(
+    <MemoryRouter>
+      <OCMPage clusterRole="fleet" title="FleetConfig">
+        <Connections />
+      </OCMPage>
+    </MemoryRouter>
+  );
+  expect(await screen.findByText('control')).toBeTruthy();
 });

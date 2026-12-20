@@ -9,6 +9,7 @@ const { useClustersConf, useProfileList } = vi.hoisted(() => ({
   useProfileList: vi.fn(),
 }));
 
+vi.mock('@kinvolk/headlamp-plugin/lib/components/common', () => ({ Loader: () => null }));
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   useTranslation: () => ({ t: i18n.t.bind(i18n) }),
 
@@ -89,6 +90,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Go to cluster', () => {
+  it.each([
+    { error: { status: 403 } },
+    { error: null, watchErrors: [{ cluster: 'hub', message: 'Disconnected' }] },
+  ])('withholds a cached connection when the hub can no longer verify its profile', failure => {
+    const profile = clusterProfile();
+    setInventory([discoveredCluster('edge-reader', profile)], [profile]);
+    useProfileList.mockReturnValue({ items: [profile], ...failure });
+    view();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
   it('opens a discovered spoke outside the current hub view', () => {
     const profile = clusterProfile();
     const otherProfile = {

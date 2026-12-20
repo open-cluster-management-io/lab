@@ -48,11 +48,13 @@ export function ConditionStatusLabel({
 }
 
 /** Filter and sort by the same localized text shown in the badge. */
-export function useConditionColumn() {
+export function useConditionColumn(
+  find: (item: KubeObject, type: string) => { status: string } | null | undefined = (item, type) =>
+    getConditionStatus(item.jsonData.status?.conditions, type)
+) {
   const { t } = useTranslation();
   return (label: string, type: string, whenTrue = t('Yes'), whenFalse = t('No')) => {
-    const status = (item: KubeObject) =>
-      getConditionStatus(item.jsonData.status?.conditions, type)?.status;
+    const status = (item: KubeObject) => find(item, type)?.status;
     return {
       label,
       getValue: (item: KubeObject) =>
