@@ -36,5 +36,19 @@
   },
   "devDependencies": {
     "@kinvolk/headlamp-plugin": "^0.14.0"
+  },
+  "headlamp": {
+    "i18n": [
+      "en",
+      "ja"
+    ]
+  },
+  "dependencies": {
+    "@peculiar/asn1-csr": "^3.1.1",
+    "@peculiar/asn1-schema": "^3.1.1",
+    "@peculiar/asn1-x509": "^3.1.1",
+    "dequal": "^2.0.3",
+    "diff": "^9.0.0",
+    "yaml": "^2.9.1"
   }
 }
