@@ -3,7 +3,7 @@ module github.com/open-cluster-management-io/lab/fleetconfig-controller
 go 1.27.3
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/Masterminds/semver v1.5.0
 	github.com/go-logr/logr v1.4.4
 	github.com/mitchellh/hashstructure/v2 v2.0.2
