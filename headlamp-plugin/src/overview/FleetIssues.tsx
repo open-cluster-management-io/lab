@@ -346,14 +346,13 @@ export function FleetIssues() {
     if (!jobNamespaces.has(a.cluster)) jobNamespaces.set(a.cluster, new Set());
     jobNamespaces.get(a.cluster).add(a.metadata.namespace);
   }
-  const jobListOptions = {
+  const jobs = AnsibleJob.useList({
     requests: [...jobNamespaces].map(([cluster, names]) => ({
       cluster,
       namespaces: [...names].sort(),
     })),
     labelSelector: automationLabel,
-  };
-  const jobs = AnsibleJob.useList(jobListOptions);
+  });
   const apps = Application.useList({ clusters });
   const appSets = ApplicationSet.useList({ clusters });
   const integrations = GitOpsCluster.useList({ clusters });

@@ -5,7 +5,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY . .
+COPY tsconfig.json ./
+COPY src ./src
+COPY locales ./locales
 RUN npm run build
 
 FROM busybox:stable
