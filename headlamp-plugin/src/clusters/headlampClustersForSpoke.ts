@@ -38,11 +38,10 @@ export function useHeadlampClustersForSpoke(hub: string, spokeName: string) {
     };
   }, [configuredClusters, hub, spokeName]);
 
-  const listOptions = {
+  const result = ClusterProfile.useList({
     requests,
     labelSelector: clusterProfileSelector(spokeName),
-  };
-  const result = ClusterProfile.useList(listOptions);
+  });
   const { items } = result;
   const readable = isReadable(result);
 

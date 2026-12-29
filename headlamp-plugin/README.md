@@ -5,8 +5,24 @@ placement decisions and policy violations, distribute manifests, and monitor wor
 discovers a managed cluster from its OCM ClusterProfile, operators can go from the cluster's OCM
 details page to the cluster itself in Headlamp.
 
-The plugin requires a current Headlamp build with `registerMapSource`, `registerKindIcon`,
-and support for per-connection namespace requests in `KubeObject.useList`.
+## Headlamp compatibility and installation
+
+Use [Headlamp v0.47.0](https://github.com/kubernetes-sigs/headlamp/releases/tag/v0.47.0)
+or later. This release exposes the ClusterProfile behind a discovered connection to plugins.
+The Map uses Headlamp's map sources and kind icons. Fleet Issues and cluster navigation
+request the relevant namespaces separately for each connection.
+
+The [OCM Headlamp solution](https://github.com/open-cluster-management-io/ocm/tree/main/solutions/headlamp)
+can load the plugin from a container image. Run this command in `lab/headlamp-plugin`
+to build the image used by the kind demo.
+
+```sh
+docker build -f build/Dockerfile.base -t local/headlamp-ocm:dev .
+```
+
+For an existing hub, set `HEADLAMP_OCM_PLUGIN_IMAGE` to
+an image the hub can pull. The image copies `headlamp-ocm/` into the shared
+`/headlamp-plugins` volume, including the plugin metadata and English and Japanese catalogs.
 
 ## Views
 
@@ -451,10 +467,16 @@ namespaces to request the corresponding lists directly.
 | Trace reader | Read access to ClusterManagers and their Deployments on the hub, AppliedManifestWorks, Deployments, ReplicaSets, StatefulSets, DaemonSets, CronJobs, Jobs, Pods, ClusterClaims, `about.k8s.io/v1alpha1` ClusterProperties and ConfigurationPolicies on the spoke. Claim comparison reads Klusterlets on the agent connection. **Check connection** reads the selected connection's `/version`. |
 | Headlamp discovery and Hub user | `get`, `list` and `watch` on the Hub's `multicluster.x-k8s.io/v1alpha1` ClusterProfiles in the namespaces used for discovery. |
 
-**Go to cluster** requires [Cluster Inventory discovery](https://github.com/kubernetes-sigs/headlamp/blob/main/docs/development/cluster-inventory.md)
-and a Headlamp build that exposes [discovery origins](https://github.com/kubernetes-sigs/headlamp/blob/main/docs/development/plugins/functionality/index.md#discovered-clusters).
-Headlamp needs a global OIDC client ID, issuer URL and non-empty scopes. The spoke's API server
-must accept the signed-in user's OIDC token.
+**Go to cluster** uses [Cluster Inventory discovery](https://github.com/kubernetes-sigs/headlamp/blob/v0.47.0/docs/development/cluster-inventory.md).
+Headlamp needs an OIDC client ID, issuer URL and non-empty scopes. The connection's
+[discovery origin](https://github.com/kubernetes-sigs/headlamp/blob/v0.47.0/docs/development/plugins/functionality/index.md#discovered-clusters)
+must refer to the same hub, namespace, name and UID as the readable OCM ClusterProfile.
+A static connection with the same display name does not qualify.
+
+With a direct connection, the managed cluster's API server must accept the user's OIDC
+ID token. In the OCM solution, cluster-proxy can have the hub validate the token and
+access the managed cluster as that user and their groups. The managed cluster's RBAC
+determines what the user can read or change.
 
 ## License
 
